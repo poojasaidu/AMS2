@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Login - Attendance</title>
+  <style>
+    body{font-family:Arial;display:flex;justify-content:center;align-items:center;height:100vh;background:#f3f6fb;}
+    .card{background:#fff;padding:24px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.08);width:360px}
+    input,select,button{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #ccc}
+    .role-btns{display:flex;gap:8px}
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Attendance Login</h2>
+
+  <div>
+    <label>Role</label>
+    <select id="role">
+      <option value="">Select role</option>
+      <option value="student">Student</option>
+      <option value="faculty">Faculty</option>
+    </select>
+  </div>
+
+  <input id="name" placeholder="Name (Student/Faculty)" />
+  <input id="idInput" placeholder="Roll No (student) or Faculty ID" />
+  <input id="password" placeholder="Password (demo)" type="password" />
+
+  <button id="loginBtn">Login</button>
+  <p style="font-size:13px;color:#555;margin-top:8px">After login: students → <b>student-attendance.html</b> ; faculty → <b>attendance-system.html</b></p>
+</div>
+
+<!-- Firebase compat -->
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+  authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+  databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+  projectId: "attendance-management-sy-da7cd",
+  storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+  messagingSenderId: "222467905728",
+  appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+  measurementId: "G-H6R4YFBNMB"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+</script>
+
+<script>
+document.getElementById('loginBtn').addEventListener('click', () => {
+  const role = document.getElementById('role').value;
+  const name = document.getElementById('name').value.trim();
+  const id = document.getElementById('idInput').value.trim();
+
+  if (!role || !name || !id) { alert('Please fill role, name and id'); return; }
+
+  // Save minimal info locally for UI and to identify user
+  if (role === 'student') {
+    localStorage.setItem('student_name', name);
+    localStorage.setItem('student_roll', id);
+    // also store last used faculty id? we assume student opens student page and reads active keys globally
+    window.location.href = 'student-attendance.html';
+  } else {
+    localStorage.setItem('faculty_name', name);
+    localStorage.setItem('faculty_id', id);
+    // ensure faculty attempts exist in DB
+    db.ref('attendance/faculty/' + id + '/attempts').get().then(snap=>{
+      if (!snap.exists()) db.ref('attendance/faculty/' + id).update({ attempts: 0, final: false });
+      window.location.href = 'attendance-system.html';
+    });
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>QR Scanner</title>
+  <style>body{font-family:Arial;padding:12px}</style>
+  <!-- html5-qrcode -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/minified/html5-qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+</head>
+<body>
+  <h2>QR Scanner</h2>
+  <div id="reader" style="width:320px;height:240px;border:1px solid #ddd"></div>
+  <div id="msg" style="margin-top:10px;font-weight:600"></div>
+  <button id="stopBtn" style="margin-top:8px">Stop Scanner</button>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+  authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+  databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+  projectId: "attendance-management-sy-da7cd",
+  storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+  messagingSenderId: "222467905728",
+  appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+  measurementId: "G-H6R4YFBNMB"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const studentName = localStorage.getItem('student_name');
+const studentRoll = localStorage.getItem('student_roll');
+
+const msg = document.getElementById('msg');
+
+// start scanner
+let scanner = null;
+Html5Qrcode.getCameras().then(cameras => {
+  const cameraId = cameras && cameras.length ? cameras[0].id : null;
+  if (!cameraId) { msg.innerText = 'No camera found'; return; }
+
+  scanner = new Html5Qrcode('reader');
+  scanner.start(
+    { deviceId: { exact: cameraId } },
+    { fps: 10, qrbox: 250 },
+    async (decoded) => {
+      // when scanned, check Firebase for active tokens across faculties
+      const snapshot = await db.ref('attendance/faculty').get();
+      const facs = snapshot.exists() ? snapshot.val() : {};
+      let matched = null;
+      for (const fid in facs) {
+        const f = facs[fid];
+        if (f.activeQR && f.activeQR.token && Date.now() < f.activeQR.expiry) {
+          if (decoded === f.activeQR.token) { matched = fid; break; }
+        }
+      }
+      if (!matched) { msg.innerText = 'No matching/valid QR'; return; }
+
+      // record attendance under matched faculty
+      const studentRef = db.ref(`attendance/faculty/${matched}/students`).push();
+      await studentRef.set({ roll: studentRoll, name: studentName, time: new Date().toLocaleTimeString(), method:'QR' });
+
+      msg.innerText = 'Attendance recorded via QR ✔';
+      scanner.stop();
+    },
+    (err)=> {
+      // ignore decode errors
+    }
+  ).catch(e=>{ msg.innerText = 'Scanner start failed: ' + e; });
+}).catch(e=> msg.innerText = 'Camera error: ' + e);
+
+document.getElementById('stopBtn').addEventListener('click', ()=>{
+  if (scanner) scanner.stop().then(()=>{ msg.innerText='Scanner stopped'; }).catch(()=>{});
+});
+</script>
+</body>
+</html>

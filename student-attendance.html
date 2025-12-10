@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Student Attendance</title>
+  <style>
+    body{font-family:Arial;padding:18px;background:#fff}
+    input{padding:8px;border-radius:6px;border:1px solid #ccc;width:220px}
+    button{padding:8px 12px;border-radius:6px;border:none;background:#1976d2;color:#fff;cursor:pointer}
+    #msg{margin-top:12px;font-weight:600}
+  </style>
+  <!-- html5-qrcode lib for scanner page usage (we use qr-scan.html for scanning) -->
+</head>
+<body>
+<h2 id="wel">Welcome Student</h2>
+<div id="details"></div>
+
+<div id="status" style="margin-top:12px">Waiting for faculty activation (PIN or QR)...</div>
+
+<div id="pinSection" style="display:none;margin-top:12px;">
+  <input id="pinInput" placeholder="Enter 6-digit PIN" maxlength="6"/>
+  <button id="pinSubmit">Submit PIN</button>
+</div>
+
+<div style="margin-top:12px;">
+  <button id="openScannerBtn">Open QR Scanner</button>
+</div>
+
+<div id="msg"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+  authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+  databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+  projectId: "attendance-management-sy-da7cd",
+  storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+  messagingSenderId: "222467905728",
+  appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+  measurementId: "G-H6R4YFBNMB"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const studentName = localStorage.getItem('student_name') || 'Student';
+const studentRoll = localStorage.getItem('student_roll') || 'Unknown';
+
+document.getElementById('wel').innerText = 'Welcome ' + studentName;
+document.getElementById('details').innerText = 'Roll: ' + studentRoll;
+
+const pinSection = document.getElementById('pinSection');
+const pinSubmit = document.getElementById('pinSubmit');
+const msg = document.getElementById('msg');
+const openScannerBtn = document.getElementById('openScannerBtn');
+
+let facultyListRef = db.ref('attendance/faculty');
+let watching = false;
+
+// We will poll active PIN/QR across all faculties (OR you can require students to select faculty id)
+function updateUI() {
+  // if final submitted anywhere for chosen faculty, block — for simplicity we assume faculty selection is global
+  // We'll check across faculties for active pin/qr
+  facultyListRef.get().then(snap=>{
+    const val = snap.val() || {};
+    let pinActive = null;
+    let qrActive = null;
+    // find any faculty with activePin/activeQR (you can instead make students select faculty)
+    Object.keys(val).forEach(fid=>{
+      const f = val[fid];
+      if (f && f.activePin && f.activePin.pin && Date.now() < f.activePin.expiry) {
+        pinActive = { fac: fid, pin: f.activePin.pin, expiry: f.activePin.expiry };
+      }
+      if (f && f.activeQR && f.activeQR.token && Date.now() < f.activeQR.expiry) {
+        qrActive = { fac: fid, token: f.activeQR.token, expiry: f.activeQR.expiry };
+      }
+    });
+
+    if (pinActive) {
+      document.getElementById('status').innerText = `PIN active for faculty ${pinActive.fac} (expires ${(Math.ceil((pinActive.expiry-Date.now())/1000))}s)`;
+      pinSection.style.display = 'block';
+      pinSection.dataset.fac = pinActive.fac;
+      pinSection.dataset.expiry = pinActive.expiry;
+      pinSection.dataset.pin = pinActive.pin;
+    } else {
+      pinSection.style.display = 'none';
+    }
+
+    if (qrActive) {
+      document.getElementById('status').innerText = `QR active for faculty ${qrActive.fac} (scan using scanner)`;
+    }
+
+    if (!pinActive && !qrActive) {
+      document.getElementById('status').innerText = 'Waiting for faculty activation (PIN or QR)...';
+    }
+  });
+}
+
+setInterval(updateUI, 1000);
+updateUI();
+
+// PIN submit
+pinSubmit.addEventListener('click', async ()=>{
+  const entered = document.getElementById('pinInput').value.trim();
+  if (!entered) return alert('Enter PIN');
+
+  // check the faculty pin we stored in dataset
+  const pin = pinSection.dataset.pin;
+  const expiry = parseInt(pinSection.dataset.expiry || '0');
+  const fid = pinSection.dataset.fac;
+
+  if (!pin) return alert('No active PIN');
+  if (Date.now() > expiry) return alert('PIN expired');
+  if (entered !== pin) { msg.innerText = 'Incorrect PIN'; return; }
+
+  // check duplicates then push
+  // push under specific faculty
+  const studentRef = db.ref(`attendance/faculty/${fid}/students`).push();
+  await studentRef.set({
+    roll: studentRoll,
+    name: studentName,
+    time: new Date().toLocaleTimeString(),
+    method: 'PIN'
+  });
+  msg.innerText = 'Attendance recorded via PIN ✔';
+});
+
+// Open scanner page
+openScannerBtn.addEventListener('click', ()=> {
+  // opens qr-scan.html which uses camera and checks tokens in Firebase
+  window.open('qr-scan.html','_blank');
+});
+</script>
+</body>
+</html>
